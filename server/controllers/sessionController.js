@@ -15,10 +15,29 @@ const getSessionOwnerFilter = (req) => {
 };
 
 const startSession = asyncHandler(async (req, res) => {
-  const { parkingId, vehicleType = 'car', vehicleNumber = '', checkInMethod = 'manual', guestToken } = req.body;
+  const {
+    parkingId,
+    vehicleType = 'car',
+    vehicleNumber = '',
+    checkInMethod = 'manual',
+    guestToken,
+    plannedDurationMinutes,
+  } = req.body;
 
   if (!parkingId) {
     return res.status(400).json({ success: false, message: 'Parking location ID is required.' });
+  }
+
+  let parsedDuration = null;
+  if (plannedDurationMinutes !== undefined && plannedDurationMinutes !== null && plannedDurationMinutes !== '') {
+    const num = Number(plannedDurationMinutes);
+    if (!Number.isFinite(num) || num < 1 || num > 1440) {
+      return res.status(400).json({
+        success: false,
+        message: 'Parking duration must be between 1 and 1440 minutes.',
+      });
+    }
+    parsedDuration = Math.round(num);
   }
 
   const ownerFilter = req.user
@@ -92,6 +111,10 @@ const startSession = asyncHandler(async (req, res) => {
   }
 
   let session;
+  const entryTime = new Date();
+  const expectedEndTime = parsedDuration
+    ? new Date(entryTime.getTime() + parsedDuration * 60 * 1000)
+    : null;
   try {
     session = await ParkingSession.create({
       userId: req.user ? req.user._id : null,
@@ -100,7 +123,9 @@ const startSession = asyncHandler(async (req, res) => {
       vehicleType,
       vehicleNumber: (vehicleNumber || '').trim().toUpperCase(),
       checkInMethod: checkInMethod === 'qr' ? 'qr' : 'manual',
-      entryTime: new Date(),
+      entryTime,
+      plannedDurationMinutes: parsedDuration,
+      expectedEndTime,
       status: 'active',
     });
   } catch (err) {
@@ -214,4 +239,70 @@ const getMySessions = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { startSession, endSession, getMySessions };
+const extendSession = asyncHandler(async (req, res) => {
+  const sessionId = req.params.id;
+  const addMinutes = Number(req.body?.addMinutes);
+
+  if (!Number.isFinite(addMinutes) || addMinutes < 1 || addMinutes > 240) {
+    return res.status(400).json({
+      success: false,
+      message: 'Extension time must be between 1 and 240 minutes.',
+    });
+  }
+
+  const ownerFilter = getSessionOwnerFilter(req);
+  const isAdmin = req.user && req.user.role === 'admin';
+
+  const session = await ParkingSession.findById(sessionId);
+  if (!session) {
+    return res.status(404).json({ success: false, message: 'Parking session not found.' });
+  }
+  if (session.status !== 'active') {
+    return res.status(409).json({ success: false, message: 'Cannot extend a completed parking session.' });
+  }
+
+  const matchesUser = req.user && session.userId && String(session.userId) === String(req.user._id);
+  const matchesGuest = ownerFilter?.guestToken && session.guestToken && session.guestToken === ownerFilter.guestToken;
+
+  if (!matchesUser && !matchesGuest && !isAdmin) {
+    return res.status(403).json({
+      success: false,
+      message: 'You are not authorized to extend this parking session.',
+    });
+  }
+
+  const roundedAdd = Math.round(addMinutes);
+  const baseMs = Math.max(
+    session.expectedEndTime ? new Date(session.expectedEndTime).getTime() : 0,
+    Date.now()
+  );
+  const newExpectedEndTime = new Date(baseMs + roundedAdd * 60 * 1000);
+  const newPlannedMinutes = Math.min(
+    1440,
+    Math.round((newExpectedEndTime.getTime() - new Date(session.entryTime).getTime()) / 60000)
+  );
+
+  const updatedSession = await ParkingSession.findOneAndUpdate(
+    { _id: session._id, status: 'active' },
+    {
+      $set: {
+        expectedEndTime: newExpectedEndTime,
+        plannedDurationMinutes: newPlannedMinutes,
+      },
+    },
+    { new: true }
+  ).populate(
+    'parkingId',
+    'name address area latitude longitude entranceLatitude entranceLongitude parkingCharges availableSpaces totalCapacity qrToken'
+  );
+
+  emitEvent('session:updated', { parkingId: updatedSession.parkingId?._id, action: 'extend' });
+
+  res.json({
+    success: true,
+    message: `Parking time extended by ${roundedAdd} min.`,
+    session: updatedSession,
+  });
+});
+
+module.exports = { startSession, endSession, extendSession, getMySessions };

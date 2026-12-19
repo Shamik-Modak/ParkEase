@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Html5Qrcode } from 'html5-qrcode';
 import { QRCodeCanvas } from 'qrcode.react';
-import { Camera, CameraOff, QrCode, CheckCircle2, AlertCircle, MapPin, LogOut, Download, Info } from 'lucide-react';
+import { Camera, CameraOff, QrCode, CheckCircle2, AlertCircle, MapPin, LogOut, Download, Info, Clock } from 'lucide-react';
 import api, { getErrorMessage } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
-import { getOrCreateGuestToken } from '../utils/formatters';
+import { DURATION_OPTIONS, getOrCreateGuestToken, notifySessionChanged } from '../utils/formatters';
 import StatusBadge from '../components/StatusBadge';
 
 const ScanQrPage = () => {
@@ -25,6 +25,7 @@ const ScanQrPage = () => {
   const [activeSessionHere, setActiveSessionHere] = useState(null);
   const [vehicleType, setVehicleType] = useState('car');
   const [vehicleNumber, setVehicleNumber] = useState('');
+  const [plannedDuration, setPlannedDuration] = useState(30);
 
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -115,16 +116,23 @@ const ScanQrPage = () => {
     setError('');
     setMessage('');
     try {
+      // Gently ask for browser notification permission so expiry alert fires in background too
+      if (plannedDuration && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+
       const { data } = await api.post('/qr/action', {
         code: foundParking.qrToken,
         action: 'check-in',
         vehicleType,
         vehicleNumber,
+        plannedDurationMinutes: plannedDuration,
         guestToken: getOrCreateGuestToken(),
       });
       setFoundParking(data.parking);
       setActiveSessionHere(data.session);
       setMessage(data.message || 'Checked in successfully!');
+      notifySessionChanged();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -146,6 +154,7 @@ const ScanQrPage = () => {
       setFoundParking(data.parking || foundParking);
       setActiveSessionHere(null);
       setMessage(data.message || 'Parking session ended!');
+      notifySessionChanged();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -484,6 +493,46 @@ const ScanQrPage = () => {
                     className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm uppercase"
                   />
                 </div>
+              </div>
+
+              {/* Quick direct parking duration selector */}
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+                <label className="text-sm font-semibold text-navy-900 flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-emerald-600" />
+                  {t('scan.durationLabel')}
+                </label>
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                  {DURATION_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.minutes}
+                      type="button"
+                      onClick={() => setPlannedDuration(opt.minutes)}
+                      className={`h-11 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
+                        plannedDuration === opt.minutes
+                          ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setPlannedDuration(null)}
+                    className={`h-11 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors ${
+                      plannedDuration === null
+                        ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {t('scan.noLimit')}
+                  </button>
+                </div>
+                {plannedDuration && (
+                  <p className="text-xs text-slate-600">
+                    {t('scan.reminderHint')}
+                  </p>
+                )}
               </div>
 
               <button

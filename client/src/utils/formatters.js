@@ -1,5 +1,28 @@
 export const NAGPUR_CENTER = { lat: 21.1458, lng: 79.0882 };
 
+export const DURATION_OPTIONS = [
+  { minutes: 5, label: '5 min' },
+  { minutes: 10, label: '10 min' },
+  { minutes: 15, label: '15 min' },
+  { minutes: 30, label: '30 min' },
+  { minutes: 45, label: '45 min' },
+  { minutes: 60, label: '1 hr' },
+];
+
+export const formatCountdown = (remainingMs) => {
+  const absSecs = Math.max(0, Math.floor(Math.abs(remainingMs) / 1000));
+  const hrs = Math.floor(absSecs / 3600);
+  const mins = Math.floor((absSecs % 3600) / 60);
+  const secs = absSecs % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (hrs > 0) return `${hrs}:${pad(mins)}:${pad(secs)}`;
+  return `${pad(mins)}:${pad(secs)}`;
+};
+
+export const notifySessionChanged = () => {
+  window.dispatchEvent(new Event('parkease:session-changed'));
+};
+
 export const NAGPUR_PRESET_AREAS = [
   { id: 'Sitabuldi', label: 'Sitabuldi', lat: 21.1430, lng: 79.0825 },
   { id: 'Dharampeth', label: 'Dharampeth', lat: 21.1436, lng: 79.0600 },

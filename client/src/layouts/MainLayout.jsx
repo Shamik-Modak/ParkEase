@@ -2,6 +2,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { Home, MapPin, QrCode, Car } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import DemoBanner from '../components/DemoBanner';
+import ParkingTimerNotifier from '../components/ParkingTimerNotifier';
 import { useLanguage } from '../context/LanguageContext';
 
 const MainLayout = ({ children }) => {
@@ -17,6 +18,7 @@ const MainLayout = ({ children }) => {
       <DemoBanner />
       <Navbar />
       <main className="flex-1 pb-20 md:pb-8">{children}</main>
+      <ParkingTimerNotifier />
 
       <footer className="hidden md:block bg-navy-900 text-slate-200 py-8 mt-8 no-print">
         <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-4">

@@ -39,6 +39,16 @@ const parkingSessionSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    plannedDurationMinutes: {
+      type: Number,
+      default: null,
+      min: [1, 'Duration must be at least 1 minute'],
+      max: [1440, 'Duration cannot exceed 24 hours'],
+    },
+    expectedEndTime: {
+      type: Date,
+      default: null,
+    },
     exitTime: {
       type: Date,
       default: null,
