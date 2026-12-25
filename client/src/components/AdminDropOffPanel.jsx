@@ -365,6 +365,7 @@ const AdminDropOffPanel = ({ onNotify = () => {} }) => {
                   <option value="Sitabuldi">Sitabuldi</option>
                   <option value="Dharampeth">Dharampeth</option>
                   <option value="Sadar">Sadar</option>
+                  <option value="Sadar">Airport</option>
                 </select>
               </div>
               <div>
