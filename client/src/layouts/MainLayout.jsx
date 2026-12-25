@@ -15,7 +15,7 @@ const MainLayout = ({ children }) => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F9]">
-      <DemoBanner />
+      {/* <DemoBanner /> */}
       <Navbar />
       <main className="flex-1 pb-20 md:pb-8">{children}</main>
       <ParkingTimerNotifier />
