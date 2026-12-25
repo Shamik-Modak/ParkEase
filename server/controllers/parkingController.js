@@ -63,18 +63,31 @@ const getApprovedParkings = asyncHandler(async (req, res) => {
   }
 
   if (assisted === 'true') {
-    // Assisted Mode: prioritize available, wheelchair-accessible/step-free locations closer to destination
-    const assistedScore = (loc) => {
-      let score = 0;
-      if (loc.availabilityStatus === 'available') score += 30;
-      else if (loc.availabilityStatus === 'limited') score += 15;
-      if (loc.wheelchairAccessible) score += 25;
-      if (loc.stepFreeAccess) score += 15;
-      const distMeters = (loc.distanceKm ?? 5) * 1000;
-      score += Math.max(0, 35 * (1 - Math.min(distMeters, 2500) / 2500));
-      return score;
-    };
-    result.sort((a, b) => assistedScore(b) - assistedScore(a) || (a.walkingMeters ?? 99999) - (b.walkingMeters ?? 99999));
+    // Assisted Mode:
+    // 1. Keep open spots (>= 1 free space and active) ahead of full/unavailable spots.
+    //    Any open spot (whether 2 free or 20 free) is treated equally so capacity never beats closeness.
+    // 2. Prioritize nearest distance / shortest walk first.
+    // 3. Break distance ties by wheelchair accessibility, step-free access, then available spaces.
+    const isOpen = (loc) =>
+      loc.status === 'active' && loc.availabilityStatus !== 'unknown' && loc.availableSpaces > 0;
+    result.sort((a, b) => {
+      const aOpen = isOpen(a) ? 1 : 0;
+      const bOpen = isOpen(b) ? 1 : 0;
+      if (aOpen !== bOpen) return bOpen - aOpen;
+
+      const distDiff = (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999);
+      if (Math.abs(distDiff) > 0.001) return distDiff;
+
+      const aWheel = a.wheelchairAccessible ? 1 : 0;
+      const bWheel = b.wheelchairAccessible ? 1 : 0;
+      if (aWheel !== bWheel) return bWheel - aWheel;
+
+      const aStep = a.stepFreeAccess ? 1 : 0;
+      const bStep = b.stepFreeAccess ? 1 : 0;
+      if (aStep !== bStep) return bStep - aStep;
+
+      return b.availableSpaces - a.availableSpaces;
+    });
   } else if (sortBy === 'available') {
     result.sort((a, b) => b.availableSpaces - a.availableSpaces || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
   } else if (sortBy === 'walking') {
