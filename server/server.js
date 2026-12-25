@@ -14,6 +14,7 @@ const sessionRoutes = require('./routes/sessionRoutes');
 const qrRoutes = require('./routes/qrRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const dropOffRoutes = require('./routes/dropOffRoutes');
 
 const app = express();
 const server = http.createServer(app);
@@ -69,6 +70,7 @@ app.use('/api/sessions', sessionRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/dropoffs', dropOffRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

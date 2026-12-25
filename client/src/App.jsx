@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { SocketProvider } from './context/SocketContext';
+import { AssistedModeProvider } from './context/AssistedModeContext';
 import MainLayout from './layouts/MainLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -21,7 +22,8 @@ function App() {
     <LanguageProvider>
       <AuthProvider>
         <SocketProvider>
-          <BrowserRouter>
+          <AssistedModeProvider>
+            <BrowserRouter>
             <MainLayout>
               <Routes>
                 <Route path="/" element={<HomePage />} />
@@ -52,7 +54,8 @@ function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </MainLayout>
-          </BrowserRouter>
+            </BrowserRouter>
+          </AssistedModeProvider>
         </SocketProvider>
       </AuthProvider>
     </LanguageProvider>

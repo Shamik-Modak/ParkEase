@@ -5,6 +5,7 @@ const User = require('../models/User');
 const ParkingLocation = require('../models/ParkingLocation');
 const ParkingSession = require('../models/ParkingSession');
 const Report = require('../models/Report');
+const DropOffPoint = require('../models/DropOffPoint');
 
 const seed = async () => {
   await connectDB();
@@ -15,6 +16,7 @@ const seed = async () => {
     ParkingLocation.deleteMany({}),
     ParkingSession.deleteMany({}),
     Report.deleteMany({}),
+    DropOffPoint.deleteMany({}),
   ]);
 
   console.log('Creating demonstration user accounts...');
@@ -331,6 +333,22 @@ const seed = async () => {
     },
   ];
 
+  // Enrich sample parking locations with prototype accessibility metadata for Assisted Mode
+  const accessibleMeta = [
+    { wheelchairAccessible: true, stepFreeAccess: true, accessibilityFacilities: ['Ramp access', 'Wide entry bay', 'Shaded waiting spot'] },
+    { wheelchairAccessible: false, stepFreeAccess: true, accessibilityFacilities: ['Level pavement entry'] },
+    { wheelchairAccessible: false, stepFreeAccess: false, accessibilityFacilities: [] },
+    { wheelchairAccessible: false, stepFreeAccess: true, accessibilityFacilities: ['Ground-level two-wheeler bay'] },
+    { wheelchairAccessible: true, stepFreeAccess: true, accessibilityFacilities: ['Ramp access', 'Nearby seating', 'Well-lit lane'] },
+    { wheelchairAccessible: true, stepFreeAccess: false, accessibilityFacilities: ['Reserved wide spot'] },
+    { wheelchairAccessible: false, stepFreeAccess: false, accessibilityFacilities: [] },
+    { wheelchairAccessible: true, stepFreeAccess: true, accessibilityFacilities: ['Ramp access', 'Step-free footpath', 'Covered bay'] },
+  ];
+  parkingSeeds.forEach((p, idx) => {
+    const meta = accessibleMeta[idx];
+    if (meta) Object.assign(p, meta);
+  });
+
   const createdParkings = await ParkingLocation.create(parkingSeeds);
 
   console.log('Creating demonstration parking sessions (last 7 days)...');
@@ -393,6 +411,153 @@ const seed = async () => {
       description: 'Demo report: Entrance pin sits slightly east of the actual lane opening.',
       status: 'resolved',
       adminNote: 'Entrance coordinates updated for clarity.',
+    },
+  ]);
+
+  console.log('Creating fictional Nagpur demonstration drop-off points...');
+  await DropOffPoint.create([
+    {
+      name: 'Demo Drop-off 1 – Sitabuldi Market Gate Bay',
+      address: 'Sample Curbside Bay near Market Entry, Sitabuldi (Demo Only)',
+      area: 'Sitabuldi',
+      latitude: 21.1432,
+      longitude: 79.0823,
+      status: 'Available',
+      trafficLevel: 'Low',
+      permittedVehicleTypes: ['car', 'auto', 'van'],
+      wheelchairAccessible: true,
+      stepFreeAccess: true,
+      accessibilityFacilities: ['Step-free kerb cut', 'Shaded passenger stop', 'Well-lit area'],
+      verified: true,
+      verificationStatus: 'approved',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Fictional 2-minute passenger drop-off bay demonstrating Assisted Mode close to the market entrance.',
+    },
+    {
+      name: 'Demo Drop-off 2 – Sitabuldi East Approach Point',
+      address: 'Sample Side Lane Opening, Sitabuldi East (Demo Only)',
+      area: 'Sitabuldi',
+      latitude: 21.1445,
+      longitude: 79.0842,
+      status: 'Occupied',
+      trafficLevel: 'High',
+      permittedVehicleTypes: ['car', 'auto'],
+      wheelchairAccessible: false,
+      stepFreeAccess: true,
+      accessibilityFacilities: ['Level road edge'],
+      verified: true,
+      verificationStatus: 'approved',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Demonstrates an occupied high-traffic drop-off point so scoring favors clearer alternatives.',
+    },
+    {
+      name: 'Demo Drop-off 3 – Dharampeth Clinic Lane Bay',
+      address: 'Sample Quiet Drop-off Pocket, Dharampeth (Demo Only)',
+      area: 'Dharampeth',
+      latitude: 21.1440,
+      longitude: 79.0604,
+      status: 'Available',
+      trafficLevel: 'Low',
+      permittedVehicleTypes: ['car', 'auto', 'van'],
+      wheelchairAccessible: true,
+      stepFreeAccess: true,
+      accessibilityFacilities: ['Wheelchair ramp', 'Seating bench nearby', 'Calm side lane'],
+      verified: true,
+      verificationStatus: 'approved',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Fictional demonstration passenger stop for clinic and shopping access.',
+    },
+    {
+      name: 'Demo Drop-off 4 – Dharampeth Garden Edge',
+      address: 'Sample Parkside Drop-off, Dharampeth (Demo Only)',
+      area: 'Dharampeth',
+      latitude: 21.1427,
+      longitude: 79.0616,
+      status: 'Available',
+      trafficLevel: 'Unknown',
+      permittedVehicleTypes: ['car', 'auto', 'two-wheeler'],
+      wheelchairAccessible: true,
+      stepFreeAccess: true,
+      accessibilityFacilities: ['Flat footpath access'],
+      verified: true,
+      verificationStatus: 'approved',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Demonstrates neutral handling when traffic level is Unknown.',
+    },
+    {
+      name: 'Demo Drop-off 5 – Sadar Residency Entrance Bay',
+      address: 'Sample Residency Bye-Lane Drop-off, Sadar (Demo Only)',
+      area: 'Sadar',
+      latitude: 21.1615,
+      longitude: 79.0789,
+      status: 'Available',
+      trafficLevel: 'Medium',
+      permittedVehicleTypes: ['car', 'auto', 'van'],
+      wheelchairAccessible: true,
+      stepFreeAccess: true,
+      accessibilityFacilities: ['Ramp access', 'Wide passenger door clearance'],
+      verified: true,
+      verificationStatus: 'approved',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Fictional verified drop-off point beside Sadar demo parking.',
+    },
+    {
+      name: 'Demo Drop-off 6 – Sadar Bazaar Temporary Stop',
+      address: 'Sample Maintenance Lane, Sadar (Demo Only)',
+      area: 'Sadar',
+      latitude: 21.1598,
+      longitude: 79.0771,
+      status: 'Unavailable',
+      trafficLevel: 'High',
+      permittedVehicleTypes: ['car', 'auto'],
+      wheelchairAccessible: false,
+      stepFreeAccess: false,
+      accessibilityFacilities: [],
+      verified: true,
+      verificationStatus: 'approved',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Temporarily unavailable demonstration stop — must never be recommended.',
+    },
+    // Unverified proposals (must NEVER appear to drivers!)
+    {
+      name: 'Unverified Proposal – Sitabuldi West Corner',
+      address: 'Proposed Sample Spot, Sitabuldi (Pending Review)',
+      area: 'Sitabuldi',
+      latitude: 21.1425,
+      longitude: 79.0802,
+      status: 'Available',
+      trafficLevel: 'Low',
+      permittedVehicleTypes: ['car', 'auto'],
+      wheelchairAccessible: true,
+      stepFreeAccess: true,
+      verified: false,
+      verificationStatus: 'pending',
+      legallyPermitted: true,
+      isDemoData: true,
+      description: 'Pending municipal review — must remain hidden from driver recommendations.',
+    },
+    {
+      name: 'Rejected Proposal – Main Road Narrow Kerb',
+      address: 'Rejected Sample Spot, Dharampeth',
+      area: 'Dharampeth',
+      latitude: 21.1434,
+      longitude: 79.0581,
+      status: 'Available',
+      trafficLevel: 'Low',
+      permittedVehicleTypes: ['car'],
+      wheelchairAccessible: false,
+      stepFreeAccess: false,
+      verified: false,
+      verificationStatus: 'rejected',
+      legallyPermitted: false,
+      isDemoData: true,
+      description: 'Rejected due to unsafe narrow kerb — hidden from drivers.',
     },
   ]);
 

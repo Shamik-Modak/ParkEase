@@ -76,6 +76,18 @@ const parkingLocationSchema = new mongoose.Schema(
       enum: ['two-wheeler', 'car', 'auto', 'van'],
       default: ['two-wheeler', 'car'],
     },
+    wheelchairAccessible: {
+      type: Boolean,
+      default: false,
+    },
+    stepFreeAccess: {
+      type: Boolean,
+      default: false,
+    },
+    accessibilityFacilities: {
+      type: [String],
+      default: [],
+    },
     parkingCharges: {
       isFree: { type: Boolean, default: true },
       hourlyRate: { type: Number, default: 0, min: 0 },

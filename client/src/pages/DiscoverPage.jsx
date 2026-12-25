@@ -4,6 +4,7 @@ import { Search, Crosshair, ExternalLink, X, Navigation, Radio } from 'lucide-re
 import api, { getErrorMessage } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { useSocket } from '../context/SocketContext';
+import { useAssistedMode } from '../context/AssistedModeContext';
 import {
   NAGPUR_CENTER,
   NAGPUR_PRESET_AREAS,
@@ -13,10 +14,14 @@ import {
 } from '../utils/formatters';
 import ParkingMap from '../components/ParkingMap';
 import ParkingCard from '../components/ParkingCard';
+import AssistedModeToggle from '../components/AssistedModeToggle';
+import DropOffCard from '../components/DropOffCard';
+import DropOffAlertBanner from '../components/DropOffAlertBanner';
 
 const DiscoverPage = () => {
   const { t } = useLanguage();
   const { socket, connected } = useSocket();
+  const { assistedMode } = useAssistedMode();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
@@ -35,6 +40,9 @@ const DiscoverPage = () => {
   );
 
   const [parkings, setParkings] = useState([]);
+  const [dropOffs, setDropOffs] = useState([]);
+  const [recommendedDropOff, setRecommendedDropOff] = useState(null);
+  const [selectedDropOff, setSelectedDropOff] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
@@ -43,6 +51,31 @@ const DiscoverPage = () => {
   const [routeInfo, setRouteInfo] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeFallback, setRouteFallback] = useState(false);
+
+  const fetchDropOffs = useCallback(async () => {
+    try {
+      const params = {
+        lat: referencePoint.lat,
+        lng: referencePoint.lng,
+      };
+      if (area !== 'all') params.area = area;
+      if (vehicleType !== 'all') params.vehicleType = vehicleType;
+
+      const { data } = await api.get('/dropoffs', { params });
+      const list = data.data || [];
+      setDropOffs(list);
+      setRecommendedDropOff(data.recommended || null);
+
+      const preDrop = searchParams.get('dropoff');
+      if (preDrop) {
+        const match = list.find((d) => String(d._id) === String(preDrop));
+        if (match) setSelectedDropOff(match);
+      }
+    } catch {
+      setDropOffs([]);
+      setRecommendedDropOff(null);
+    }
+  }, [referencePoint, area, vehicleType, searchParams]);
 
   const fetchParkings = useCallback(async () => {
     setLoading(true);
@@ -53,6 +86,7 @@ const DiscoverPage = () => {
         lng: referencePoint.lng,
         sortBy,
       };
+      if (assistedMode) params.assisted = 'true';
       if (search.trim()) params.search = search.trim();
       if (area !== 'all') params.area = area;
       if (vehicleType !== 'all') params.vehicleType = vehicleType;
@@ -73,12 +107,15 @@ const DiscoverPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [referencePoint, sortBy, search, area, vehicleType, statusFilter, freeOnly, searchParams]);
+  }, [referencePoint, sortBy, assistedMode, search, area, vehicleType, statusFilter, freeOnly, searchParams]);
 
   useEffect(() => {
-    const timer = setTimeout(fetchParkings, 150);
+    const timer = setTimeout(() => {
+      fetchParkings();
+      fetchDropOffs();
+    }, 150);
     return () => clearTimeout(timer);
-  }, [fetchParkings]);
+  }, [fetchParkings, fetchDropOffs]);
 
   // Real-time Socket.IO updates
   useEffect(() => {
@@ -127,13 +164,19 @@ const DiscoverPage = () => {
     socket.on('parking:updated', handleUpdated);
     socket.on('parking:deleted', handleDeleted);
     socket.on('parking:created', fetchParkings);
+    socket.on('dropoff:created', fetchDropOffs);
+    socket.on('dropoff:updated', fetchDropOffs);
+    socket.on('dropoff:deleted', fetchDropOffs);
 
     return () => {
       socket.off('parking:updated', handleUpdated);
       socket.off('parking:deleted', handleDeleted);
       socket.off('parking:created', fetchParkings);
+      socket.off('dropoff:created', fetchDropOffs);
+      socket.off('dropoff:updated', fetchDropOffs);
+      socket.off('dropoff:deleted', fetchDropOffs);
     };
-  }, [socket, fetchParkings]);
+  }, [socket, fetchParkings, fetchDropOffs]);
 
   const handleUseLocation = () => {
     if (!navigator.geolocation) return;
@@ -150,6 +193,7 @@ const DiscoverPage = () => {
 
   const handleGetDirections = async (parking) => {
     setSelected(parking);
+    setSelectedDropOff(null);
     setRouteLoading(true);
     setRouteFallback(false);
     setRouteCoords(null);
@@ -170,6 +214,38 @@ const DiscoverPage = () => {
     } else {
       setRouteFallback(true);
     }
+  };
+
+  const handleNavigateDropOff = async (dropOff) => {
+    setSelectedDropOff(dropOff);
+    setSelected(null);
+    setRouteLoading(true);
+    setRouteFallback(false);
+    setRouteCoords(null);
+    setRouteInfo(null);
+
+    const route = await fetchOsrmRoute(referencePoint.lat, referencePoint.lng, dropOff.latitude, dropOff.longitude);
+    setRouteLoading(false);
+    if (route) {
+      setRouteCoords(route.coordinates);
+      setRouteInfo({
+        distanceKm: route.distanceKm,
+        durationMin: route.durationMin,
+        parking: {
+          ...dropOff,
+          entranceLatitude: dropOff.latitude,
+          entranceLongitude: dropOff.longitude,
+        },
+      });
+    } else {
+      setSelected({
+        ...dropOff,
+        entranceLatitude: dropOff.latitude,
+        entranceLongitude: dropOff.longitude,
+      });
+      setRouteFallback(true);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const clearRoute = () => {
@@ -217,7 +293,19 @@ const DiscoverPage = () => {
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-full bg-slate-500" /> {t('status.unknown')}
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded bg-teal-600" /> {t('dropOff.title')}
+          </span>
         </div>
+      </div>
+
+      {/* Assisted Mode toggle & opt-in proximity alert */}
+      <div className="space-y-3 mb-5">
+        <AssistedModeToggle />
+        <DropOffAlertBanner
+          recommendedDropOff={recommendedDropOff}
+          onViewLocation={(dp) => handleNavigateDropOff(dp)}
+        />
       </div>
 
       {/* Filters toolbar */}
@@ -326,8 +414,18 @@ const DiscoverPage = () => {
         <div className="lg:col-span-7 lg:sticky lg:top-20 space-y-3">
           <ParkingMap
             locations={parkings}
+            dropOffPoints={dropOffs}
+            recommendedDropOffId={recommendedDropOff?._id}
             selectedId={selected?._id}
-            onSelectLocation={(loc) => setSelected(loc)}
+            selectedDropOffId={selectedDropOff?._id}
+            onSelectLocation={(loc) => {
+              setSelected(loc);
+              setSelectedDropOff(null);
+            }}
+            onSelectDropOff={(dp) => {
+              setSelectedDropOff(dp);
+              setSelected(null);
+            }}
             referencePoint={referencePoint}
             routeCoords={routeCoords}
             heightClass="h-[360px] sm:h-[440px] lg:h-[580px]"
@@ -445,6 +543,7 @@ const DiscoverPage = () => {
                 <ParkingCard
                   key={parking._id}
                   parking={parking}
+                  assistedMode={assistedMode}
                   selected={selected && String(selected._id) === String(parking._id)}
                   onSelect={(loc) => setSelected(loc)}
                   onGetDirections={handleGetDirections}
@@ -454,6 +553,38 @@ const DiscoverPage = () => {
           )}
         </div>
       </div>
+
+      {/* Verified Passenger Drop-off Points Section */}
+      <section id="dropoffs" className="mt-10 pt-8 border-t border-slate-200 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-2xl font-extrabold text-navy-900">{t('dropOff.title')}</h2>
+            <p className="text-sm text-slate-600 mt-0.5">{t('dropOff.subtitle')}</p>
+          </div>
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+            {t('dropOff.trafficNote')}
+          </p>
+        </div>
+
+        {dropOffs.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center text-slate-600 text-sm">
+            {t('dropOff.noDropOffs')}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {dropOffs.map((dp) => (
+              <DropOffCard
+                key={dp._id}
+                dropOff={dp}
+                recommended={recommendedDropOff && String(dp._id) === String(recommendedDropOff._id)}
+                selected={selectedDropOff && String(dp._id) === String(selectedDropOff._id)}
+                onSelect={(item) => setSelectedDropOff(item)}
+                onNavigate={handleNavigateDropOff}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -4,8 +4,12 @@ import { getMarkerColor, NAGPUR_CENTER } from '../utils/formatters';
 
 const ParkingMap = ({
   locations = [],
+  dropOffPoints = [],
+  recommendedDropOffId = null,
   selectedId = null,
+  selectedDropOffId = null,
   onSelectLocation = () => {},
+  onSelectDropOff = () => {},
   referencePoint = null,
   routeCoords = null,
   heightClass = 'h-[420px] lg:h-[600px]',
@@ -13,6 +17,7 @@ const ParkingMap = ({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markersLayerRef = useRef(null);
+  const dropOffLayerRef = useRef(null);
   const routeLayerRef = useRef(null);
   const refMarkerRef = useRef(null);
 
@@ -33,6 +38,7 @@ const ParkingMap = ({
     }).addTo(map);
 
     markersLayerRef.current = L.layerGroup().addTo(map);
+    dropOffLayerRef.current = L.layerGroup().addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
@@ -76,6 +82,46 @@ const ParkingMap = ({
     });
   }, [locations, selectedId, onSelectLocation]);
 
+  // Render distinct square/diamond markers for drop-off points
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = dropOffLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+
+    dropOffPoints.forEach((dp) => {
+      const isRec = recommendedDropOffId && String(recommendedDropOffId) === String(dp._id);
+      const isSel = selectedDropOffId && String(selectedDropOffId) === String(dp._id);
+      const bg =
+        dp.status === 'Unavailable'
+          ? '#64748B'
+          : dp.status === 'Occupied'
+          ? '#D97706'
+          : isRec
+          ? '#0D9488'
+          : '#0284C7';
+      const border = isRec ? '3px solid #FDE047' : '3px solid #FFFFFF';
+      const size = isRec || isSel ? 40 : 32;
+      const label = isRec ? '★D' : 'D';
+
+      const icon = L.divIcon({
+        className: 'custom-dropoff-icon',
+        html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;background:${bg};color:#ffffff;font-weight:800;font-size:${isRec ? 13 : 12}px;border:${border};border-radius:10px;box-shadow:0 3px 10px rgba(15,41,66,0.35);">${label}</div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+
+      const marker = L.marker([dp.latitude, dp.longitude], { icon });
+      marker.bindTooltip(
+        `<div style="font-size:12px;line-height:1.3;"><strong>${isRec ? '★ Recommended Drop-off' : 'Drop-off Point'}</strong><br/>${dp.name}<br/>${dp.status} • Traffic: ${dp.trafficLevel || 'Unknown'}</div>`,
+        { direction: 'top', offset: [0, -16] }
+      );
+      marker.on('click', () => onSelectDropOff(dp));
+      marker.addTo(layer);
+    });
+  }, [dropOffPoints, recommendedDropOffId, selectedDropOffId, onSelectDropOff]);
+
   // Update reference point marker (user location / searched destination)
   useEffect(() => {
     const map = mapRef.current;
@@ -114,8 +160,21 @@ const ParkingMap = ({
       return;
     }
 
-    if (locations.length > 0) {
-      const bounds = L.latLngBounds(locations.map((l) => [l.latitude, l.longitude]));
+    if (selectedDropOffId) {
+      const dp = dropOffPoints.find((d) => String(d._id) === String(selectedDropOffId));
+      if (dp) {
+        map.setView([dp.latitude, dp.longitude], Math.max(map.getZoom(), 16), { animate: true });
+      }
+      return;
+    }
+
+    const allCoords = [
+      ...locations.map((l) => [l.latitude, l.longitude]),
+      ...dropOffPoints.map((d) => [d.latitude, d.longitude]),
+    ];
+
+    if (allCoords.length > 0) {
+      const bounds = L.latLngBounds(allCoords);
       if (referencePoint?.lat && referencePoint?.lng) {
         bounds.extend([referencePoint.lat, referencePoint.lng]);
       }
@@ -123,7 +182,7 @@ const ParkingMap = ({
     } else if (referencePoint?.lat && referencePoint?.lng) {
       map.setView([referencePoint.lat, referencePoint.lng], 14);
     }
-  }, [locations, selectedId, referencePoint, routeCoords]);
+  }, [locations, dropOffPoints, selectedId, selectedDropOffId, referencePoint, routeCoords]);
 
   // Draw driving route polyline
   useEffect(() => {

@@ -4,23 +4,29 @@ import { Search, Crosshair, MapPin, QrCode, CheckCircle2, ArrowRight, Radio } fr
 import api from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { useSocket } from '../context/SocketContext';
+import { useAssistedMode } from '../context/AssistedModeContext';
 import { NAGPUR_PRESET_AREAS } from '../utils/formatters';
 import ParkingCard from '../components/ParkingCard';
+import AssistedModeToggle from '../components/AssistedModeToggle';
+import DropOffCard from '../components/DropOffCard';
 
 const HomePage = () => {
   const { t } = useLanguage();
   const { socket } = useSocket();
+  const { assistedMode } = useAssistedMode();
   const navigate = useNavigate();
 
   const [query, setQuery] = useState('');
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState('');
   const [nearby, setNearby] = useState([]);
+  const [dropOffs, setDropOffs] = useState([]);
+  const [recommendedDropOffId, setRecommendedDropOffId] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchNearby = async () => {
     try {
-      const { data } = await api.get('/parkings?sortBy=available');
+      const { data } = await api.get(assistedMode ? '/parkings?assisted=true' : '/parkings?sortBy=available');
       setNearby((data.data || []).slice(0, 6));
     } catch {
       setNearby([]);
@@ -31,7 +37,23 @@ const HomePage = () => {
 
   useEffect(() => {
     fetchNearby();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistedMode]);
+
+  useEffect(() => {
+    if (!assistedMode) {
+      setDropOffs([]);
+      setRecommendedDropOffId(null);
+      return;
+    }
+    api
+      .get('/dropoffs')
+      .then((res) => {
+        setDropOffs((res.data.data || []).slice(0, 3));
+        setRecommendedDropOffId(res.data.recommendedId || null);
+      })
+      .catch(() => setDropOffs([]));
+  }, [assistedMode]);
 
   // Live availability updates
   useEffect(() => {
@@ -125,6 +147,11 @@ const HomePage = () => {
               <p className="mt-2.5 text-sm text-amber-200">{locError}</p>
             )}
 
+            {/* Assisted Mode Toggle (no medical disclosure asked) */}
+            <div className="mt-6 max-w-2xl">
+              <AssistedModeToggle dark />
+            </div>
+
             {/* Quick area chips */}
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-300 mr-1">
@@ -176,6 +203,35 @@ const HomePage = () => {
         </div>
       </section>
 
+      {/* Verified Drop-off Points preview when Assisted Mode is ON */}
+      {assistedMode && dropOffs.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 className="text-2xl font-extrabold text-teal-900">{t('dropOff.title')}</h2>
+              <p className="text-sm text-slate-600">{t('dropOff.subtitle')}</p>
+            </div>
+            <Link
+              to="/discover#dropoffs"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-teal-700 hover:text-teal-800"
+            >
+              {t('home.viewAllMap')}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {dropOffs.map((dp) => (
+              <DropOffCard
+                key={dp._id}
+                dropOff={dp}
+                recommended={String(dp._id) === String(recommendedDropOffId)}
+                onNavigate={() => navigate(`/discover?dropoff=${dp._id}#dropoffs`)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Nearby parking locations */}
       <section className="mx-auto max-w-7xl px-4 pb-12">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
@@ -202,6 +258,7 @@ const HomePage = () => {
                 key={parking._id}
                 parking={parking}
                 compact
+                assistedMode={assistedMode}
                 onGetDirections={() => navigate(`/discover?selected=${parking._id}`)}
               />
             ))}

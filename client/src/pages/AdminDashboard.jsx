@@ -14,6 +14,7 @@ import {
   QrCode,
   Download,
   Printer,
+  Accessibility,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -31,6 +32,7 @@ import api, { getErrorMessage } from '../services/api';
 import { useSocket } from '../context/SocketContext';
 import StatusBadge from '../components/StatusBadge';
 import ParkingMap from '../components/ParkingMap';
+import AdminDropOffPanel from '../components/AdminDropOffPanel';
 
 const emptyForm = {
   name: '',
@@ -49,6 +51,9 @@ const emptyForm = {
   status: 'active',
   verificationStatus: 'approved',
   isDemoData: true,
+  wheelchairAccessible: false,
+  stepFreeAccess: false,
+  accessibilityFacilitiesText: '',
 };
 
 const AdminDashboard = () => {
@@ -162,6 +167,9 @@ const AdminDashboard = () => {
       status: loc.status,
       verificationStatus: loc.verificationStatus,
       isDemoData: loc.isDemoData ?? false,
+      wheelchairAccessible: Boolean(loc.wheelchairAccessible),
+      stepFreeAccess: Boolean(loc.stepFreeAccess),
+      accessibilityFacilitiesText: (loc.accessibilityFacilities || []).join(', '),
     });
     setShowModal(true);
   };
@@ -201,6 +209,12 @@ const AdminDashboard = () => {
         status: form.status,
         verificationStatus: form.verificationStatus,
         isDemoData: form.isDemoData,
+        wheelchairAccessible: form.wheelchairAccessible,
+        stepFreeAccess: form.stepFreeAccess,
+        accessibilityFacilities: (form.accessibilityFacilitiesText || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
       };
       if (editingId) {
         await api.put(`/parkings/${editingId}`, payload);
@@ -253,6 +267,7 @@ const AdminDashboard = () => {
 
   const tabs = [
     { id: 'locations', label: 'Parking Locations', icon: MapPin },
+    { id: 'dropoffs', label: 'Drop-off Points', icon: Accessibility },
     { id: 'reports', label: `Reports (${overview?.pendingReports || 0})`, icon: AlertTriangle },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'map', label: 'Map View', icon: MapPin },
@@ -442,6 +457,11 @@ const AdminDashboard = () => {
                 </table>
               </div>
             </div>
+          )}
+
+          {/* TAB: DROP-OFF POINTS */}
+          {activeTab === 'dropoffs' && (
+            <AdminDropOffPanel onNotify={showToast} />
           )}
 
           {/* TAB 2: REPORTS */}
@@ -824,6 +844,33 @@ const AdminDashboard = () => {
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="sm:col-span-2 flex flex-wrap gap-5 pt-1">
+                <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={form.wheelchairAccessible}
+                    onChange={(e) => setForm({ ...form, wheelchairAccessible: e.target.checked })}
+                  />
+                  Wheelchair Accessible
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={form.stepFreeAccess}
+                    onChange={(e) => setForm({ ...form, stepFreeAccess: e.target.checked })}
+                  />
+                  Step-free Access
+                </label>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">Accessibility Facilities (comma separated)</label>
+                <input
+                  value={form.accessibilityFacilitiesText}
+                  onChange={(e) => setForm({ ...form, accessibilityFacilitiesText: e.target.value })}
+                  placeholder="Ramp access, Shaded waiting bay"
+                  className="w-full h-10 rounded-xl border border-slate-300 px-3 text-sm"
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1">Description</label>

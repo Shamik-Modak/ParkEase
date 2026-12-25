@@ -1,4 +1,4 @@
-import { MapPin, Navigation, Clock, Footprints, Flag, ShieldCheck, ArrowRight } from 'lucide-react';
+import { MapPin, Navigation, Clock, Footprints, Flag, ShieldCheck, ArrowRight, Accessibility, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import StatusBadge from './StatusBadge';
 import { useLanguage } from '../context/LanguageContext';
@@ -10,6 +10,7 @@ const ParkingCard = ({
   onSelect = null,
   onGetDirections = null,
   compact = false,
+  assistedMode = false,
 }) => {
   const { t } = useLanguage();
   const isUnknown = parking.availabilityStatus === 'unknown';
@@ -110,6 +111,34 @@ const ParkingCard = ({
               {t(`common.vehicleLabels.${v}`) || v}
             </span>
           ))}
+        </div>
+      )}
+
+      {/* Accessibility highlights (shown when available, emphasized in Assisted Mode) */}
+      {(parking.wheelchairAccessible || parking.stepFreeAccess || (parking.accessibilityFacilities || []).length > 0) && (
+        <div
+          className={`mt-3 flex flex-wrap items-center gap-1.5 ${
+            assistedMode ? 'rounded-xl bg-teal-50 border border-teal-200 p-2.5' : ''
+          }`}
+        >
+          {parking.wheelchairAccessible && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-teal-600 text-white px-2.5 py-0.5 text-xs font-semibold">
+              <Accessibility className="h-3.5 w-3.5" />
+              {t('assisted.wheelchairAccessible')}
+            </span>
+          )}
+          {parking.stepFreeAccess && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 text-sky-900 px-2.5 py-0.5 text-xs font-semibold">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {t('assisted.stepFree')}
+            </span>
+          )}
+          {assistedMode &&
+            (parking.accessibilityFacilities || []).map((fac) => (
+              <span key={fac} className="rounded-full bg-white border border-teal-200 text-teal-900 px-2.5 py-0.5 text-[11px] font-medium">
+                {fac}
+              </span>
+            ))}
         </div>
       )}
 

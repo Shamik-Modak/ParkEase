@@ -11,6 +11,7 @@ const getApprovedParkings = asyncHandler(async (req, res) => {
     status,
     freeOnly,
     zoneType,
+    assisted,
     lat,
     lng,
     sortBy = 'distance',
@@ -61,7 +62,20 @@ const getApprovedParkings = asyncHandler(async (req, res) => {
     result = result.filter((loc) => loc.availabilityStatus === status);
   }
 
-  if (sortBy === 'available') {
+  if (assisted === 'true') {
+    // Assisted Mode: prioritize available, wheelchair-accessible/step-free locations closer to destination
+    const assistedScore = (loc) => {
+      let score = 0;
+      if (loc.availabilityStatus === 'available') score += 30;
+      else if (loc.availabilityStatus === 'limited') score += 15;
+      if (loc.wheelchairAccessible) score += 25;
+      if (loc.stepFreeAccess) score += 15;
+      const distMeters = (loc.distanceKm ?? 5) * 1000;
+      score += Math.max(0, 35 * (1 - Math.min(distMeters, 2500) / 2500));
+      return score;
+    };
+    result.sort((a, b) => assistedScore(b) - assistedScore(a) || (a.walkingMeters ?? 99999) - (b.walkingMeters ?? 99999));
+  } else if (sortBy === 'available') {
     result.sort((a, b) => b.availableSpaces - a.availableSpaces || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
   } else if (sortBy === 'walking') {
     result.sort((a, b) => (a.walkingMeters ?? 99999) - (b.walkingMeters ?? 99999));
@@ -178,6 +192,9 @@ const createParking = asyncHandler(async (req, res) => {
     verificationStatus,
     partnerId,
     isDemoData,
+    wheelchairAccessible,
+    stepFreeAccess,
+    accessibilityFacilities,
   } = req.body;
 
   if (!name || !address || !area || latitude === undefined || longitude === undefined || !totalCapacity) {
@@ -222,6 +239,11 @@ const createParking = asyncHandler(async (req, res) => {
       : 'pending',
     partnerId: isAdmin ? (partnerId || null) : req.user._id,
     isDemoData: isDemoData !== undefined ? Boolean(isDemoData) : false,
+    wheelchairAccessible: Boolean(wheelchairAccessible),
+    stepFreeAccess: Boolean(stepFreeAccess),
+    accessibilityFacilities: Array.isArray(accessibilityFacilities)
+      ? accessibilityFacilities.map((f) => String(f).trim()).filter(Boolean)
+      : [],
     lastUpdated: new Date(),
   });
 
@@ -255,6 +277,7 @@ const updateParking = asyncHandler(async (req, res) => {
         'totalCapacity', 'occupiedSpaces', 'allowedVehicleTypes',
         'parkingCharges', 'status', 'verificationStatus', 'partnerId',
         'availabilityKnown', 'isDemoData',
+        'wheelchairAccessible', 'stepFreeAccess', 'accessibilityFacilities',
       ]
     : ['description', 'occupiedSpaces', 'status', 'availabilityKnown'];
 
